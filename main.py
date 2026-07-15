@@ -1,4 +1,4 @@
-import cv2
+
 import time
 import math
 import subprocess
@@ -7,94 +7,96 @@ import mediapipe as mp
 mp_hands = mp.solutions.hands
 mp_draw = mp.solutions.drawing_utils
 
-hands = mp_hands.Hands(max_num_hands=1, min_detection_confidence=0.7)
+# snap count -> (label, AppleScript command)
+ACTION_MAP = {
+    1: ("Play/Pause", "playpause"),
+    2: ("Next Track", "next track"),
+    3: ("Previous Track", "previous track"),
+}
 
 
-# --- Media Control Function ---
 def control_media(action):
-    # By writing this as a multi-line block and feeding it into standard input,
-    # we completely bypass the macOS terminal quote-stripping bug.
+    # Multi-line block fed via stdin bypasses macOS terminal quote-stripping bugs.
     # (If you use Spotify, change "com.apple.Music" to "com.spotify.client")
-    
     script = f"""
     tell application id "com.apple.Music"
         {action}
     end tell
     """
-    
     try:
         subprocess.run(["osascript", "-"], input=script.encode('utf-8'))
     except Exception as e:
-        print(f"Failed to control media: {e}") 
+        print(f"Failed to control media: {e}")
 
 
-cap = cv2.VideoCapture(0, cv2.CAP_AVFOUNDATION)
-print("Warming up camera... Please wait 2 seconds.")
-time.sleep(2)
+def perform_action(count, log_fn=print):
+    """Look up and run the action for a finalized snap count. Returns the label used, or None."""
+    count = min(count, max(ACTION_MAP.keys()))
+    if count not in ACTION_MAP:
+        return None
+    label, applescript_cmd = ACTION_MAP[count]
+    log_fn(f"{count} snap(s) -> {label}")
+    control_media(applescript_cmd)
+    return label
 
-#cooldown variables to prevent rapid-fire trigering
-last_action_time = 0
-cooldown_seconds = 1.5
 
+class SnapDetector:
+    """
+    Tracks one hand, detects thumb-index pinches as discrete "snap" events
+    (rising-edge only, not "currently pinched"), and reports a finalized
+    snap count once `snap_window` seconds pass without a new snap.
+    """
 
-while True:
-    success, frame = cap.read()
-    if not success:
-        print("Waiting for frame...")
-        if cv2.waitKey(1) & 0xFF == ord('q'):
-            break
-        time.sleep(0.1)
-        continue
+    def __init__(self, pinch_threshold=0.35, snap_window=0.6, max_snaps=3):
+        self.hands = mp_hands.Hands(max_num_hands=1, min_detection_confidence=0.7)
+        self.pinch_threshold = pinch_threshold
+        self.snap_window = snap_window
+        self.max_snaps = max_snaps
 
-    img_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-    results = hands.process(img_rgb)
+        self.is_pinched = False
+        self.snap_count = 0
+        self.last_snap_time = 0.0
 
-    if results.multi_hand_landmarks:
-        for hand_landmarks in results.multi_hand_landmarks:
-            mp_draw.draw_landmarks(frame, hand_landmarks, mp_hands.HAND_CONNECTIONS)
-            # New gesture logic start
-            #get the dimensions of the video frame
-            h,w,c = frame.shape
-            landmarks = hand_landmarks.landmark
+    def process(self, frame):
+        """
+        Processes a BGR frame in place (draws landmarks onto it).
+        Returns (ratio, fired_count):
+          - ratio: current thumb-index pinch ratio, or None if no hand seen
+          - fired_count: an int (1-3) if a gesture just finalized this call, else None
+        """
+        img_rgb = frame[:, :, ::-1]  # BGR -> RGB without importing cv2 here
+        results = self.hands.process(img_rgb)
+        current_time = time.time()
+        ratio = None
 
-            #Extract specific (x,y) coordinates for finger tips
-            tx, ty = int(landmarks[4].x * w), int(landmarks[4].y * h)  #tumb
-            ix, iy = int(landmarks[8].x * w), int(landmarks[8].y *  h) #index
-            mx, my = int(landmarks[12].x * w), int(landmarks[12].y * h) #middle
-            rx, ry = int(landmarks[16].x * w), int(landmarks[16].y * h) #ring
+        if results.multi_hand_landmarks:
+            for hand_landmarks in results.multi_hand_landmarks:
+                mp_draw.draw_landmarks(frame, hand_landmarks, mp_hands.HAND_CONNECTIONS)
 
-            #Calculate the straight-line distance between the thumb and each finger
-            dist_index = math.hypot(ix-tx, iy-ty)
-            dist_middle = math.hypot(mx-tx, my-ty)
-            dist_ring = math.hypot(rx-tx, ry-ty)
+                h, w, _ = frame.shape
+                lm = hand_landmarks.landmark
 
-            #cooldown timer so one snap doesn't skip a lot of sogs
-            current_time = time.time()
-            if current_time - last_action_time > cooldown_seconds:
-                # pixel threshold for a "snap" or pinch
-                threshold = 50
+                tx, ty = lm[4].x * w, lm[4].y * h    # thumb tip
+                ix, iy = lm[8].x * w, lm[8].y * h    # index tip
+                imx, imy = lm[5].x * w, lm[5].y * h  # index MCP
+                pmx, pmy = lm[17].x * w, lm[17].y * h  # pinky MCP
 
-                #1st finger snap (Thumb + Index) = Play/Pause
-                if dist_index < threshold:
-                    print("Snap detected: Play/Pause")
-                    control_media("playpause")
-                    last_action_time = current_time
-                #2nd finger snap (Thumb + Middle) = Next Track    
-                elif dist_middle < threshold:
-                    print("Snap detected: Next Track")
-                    control_media("next track")
-                    last_action_time = current_time
-                #3rd finger snap (Thumb + Ring) = Previous Track
-                elif dist_ring < threshold:
-                    print("Snap detected: Previous Track")
-                    control_media("previous track")
-                    last_action_time = current_time
-    #NEW GESTURE END LOGIC
-                
-    cv2.imshow("Gesture Control", frame)
+                hand_size = math.hypot(imx - pmx, imy - pmy)
+                if hand_size == 0:
+                    continue
 
-    if cv2.waitKey(1) & 0xFF == ord('q'):
-        break
+                dist_index = math.hypot(ix - tx, iy - ty)
+                ratio = dist_index / hand_size
 
-cap.release()
-cv2.destroyAllWindows()
+                currently_pinched = ratio < self.pinch_threshold
+                if currently_pinched and not self.is_pinched:
+                    self.snap_count += 1
+                    self.last_snap_time = current_time
+                self.is_pinched = currently_pinched
+
+        fired_count = None
+        if self.snap_count > 0 and (current_time - self.last_snap_time) > self.snap_window:
+            fired_count = min(self.snap_count, self.max_snaps)
+            self.snap_count = 0
+
+        return ratio, fired_count
