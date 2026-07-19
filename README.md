@@ -41,7 +41,7 @@ Both files must stay in the same directory — `gui.py` imports from `main.py`.
 
 2. **Clone the repository:**
    ```bash
-   git clone https://github.com/YOUR_USERNAME/SNAP.git
+   git clone https://github.com/MurathanKbk/FingerSnap-Music-Track-Control-System
    cd SNAP
    ```
 
