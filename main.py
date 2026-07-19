@@ -7,7 +7,7 @@ import mediapipe as mp
 mp_hands = mp.solutions.hands
 mp_draw = mp.solutions.drawing_utils
 
-# snap count -> (label, AppleScript command)
+
 ACTION_MAP = {
     1: ("Play/Pause", "playpause"),
     2: ("Next Track", "next track"),
@@ -58,12 +58,6 @@ class SnapDetector:
         self.last_snap_time = 0.0
 
     def process(self, frame):
-        """
-        Processes a BGR frame in place (draws landmarks onto it).
-        Returns (ratio, fired_count):
-          - ratio: current thumb-index pinch ratio, or None if no hand seen
-          - fired_count: an int (1-3) if a gesture just finalized this call, else None
-        """
         img_rgb = frame[:, :, ::-1]  # BGR -> RGB without importing cv2 here
         results = self.hands.process(img_rgb)
         current_time = time.time()
