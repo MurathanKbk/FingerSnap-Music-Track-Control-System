@@ -24,7 +24,7 @@ SNAP/
 ├── gui.py        # GUI entry point (Tkinter) — run this
 └── main.py   # Detection logic and AppleScript control (imported by main.py)
 ```
-Both files must stay in the same directory — `main.py` imports from `snap_core.py`.
+Both files must stay in the same directory — `gui.py` imports from `main.py`.
 
 ## 💻 Prerequisites
 *   **OS:** macOS (tested on Apple Silicon)
