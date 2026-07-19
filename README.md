@@ -21,8 +21,8 @@ All snaps use the same gesture: thumb tip touching index fingertip. The GUI show
 ## 📁 Project Structure
 ```
 SNAP/
-├── main.py        # GUI entry point (Tkinter) — run this
-└── snap_core.py   # Detection logic and AppleScript control (imported by main.py)
+├── gui.py        # GUI entry point (Tkinter) — run this
+└── main.py   # Detection logic and AppleScript control (imported by main.py)
 ```
 Both files must stay in the same directory — `main.py` imports from `snap_core.py`.
 
