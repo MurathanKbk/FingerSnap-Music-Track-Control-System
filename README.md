@@ -68,4 +68,4 @@ The GUI ships with a default pinch threshold of `0.35` and a snap window of `0.6
 
 ## ⚠️ Known Limitations
 *   Occasional false positives/misses are expected — this is a webcam-based vision model, not a dedicated motion sensor.
-*   Only Apple Music is targeted by default. To use Spotify instead, change `com.apple.Music` to `com.spotify.client` in `snap_core.py`.
+*   Only Apple Music is targeted by default. To use Spotify instead, change `com.apple.Music` to `com.spotify.client` in `main.py`.
