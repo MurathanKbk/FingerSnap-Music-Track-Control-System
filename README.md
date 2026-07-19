@@ -58,7 +58,7 @@ Both files must stay in the same directory — `gui.py` imports from `main.py`.
 
 5. **Run it:**
    ```bash
-   python main.py
+   python gui.py
    ```
 
 On first run, macOS will prompt for camera access — approve it, or the video panel will just stay black with no error. If you're running from Terminal or iTerm, also check System Settings → Privacy & Security → Camera to make sure the terminal app itself has permission.
