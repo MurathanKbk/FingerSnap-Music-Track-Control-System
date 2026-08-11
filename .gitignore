@@ -1,4 +1,10 @@
 venv/
-.DS_Store
 __pycache__/
-*.pyc
+
+# PyInstaller Build Files
+build/
+dist/
+*.spec
+
+# macOS specific
+.DS_Store
